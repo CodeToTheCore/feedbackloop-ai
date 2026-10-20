@@ -145,3 +145,21 @@ class Escalation(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     interview = relationship("Interview", back_populates="escalations")
+
+
+class RationaleCache(Base):
+    """
+    Stores AI-written rationales so the comparison view doesn't ask Claude to
+    rewrite every one on every page load. The key is a hash of exactly what the
+    model would be sent (model, prompt, and the structured payload), so any change
+    to a candidate's scorecards, label, criteria, or history makes a new key and a
+    fresh rationale. Template fallbacks are never stored, so a failed call is
+    retried next time instead of being remembered.
+    """
+    __tablename__ = "rationale_cache"
+
+    id = Column(Integer, primary_key=True, index=True)
+    cache_key = Column(String(64), unique=True, index=True, nullable=False)
+    model = Column(String, nullable=False)
+    rationale = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

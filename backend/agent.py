@@ -15,9 +15,12 @@ below -- the INJECTION_MARKERS check and conflict/ranking logic should
 stay in code regardless, per the PRD's blast-radius section (3c).
 """
 
+import hashlib
+import json
 import logging
 import os
 from datetime import datetime, timedelta
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from . import models
 
@@ -311,7 +314,7 @@ def compare_candidates(db: Session, requisition: models.Requisition) -> list[dic
         matched_criteria = _matched_criteria(synthesis, requisition.criteria)
         payload = _build_synthesis_payload(cand.name, synthesis, label, signal_score,
                                            matched_criteria, history)
-        rationale, rationale_source = generate_rationale(payload, synthesis, label)
+        rationale, rationale_source = cached_rationale(db, payload, synthesis, label)
 
         ranked.append({
             "candidate_id": cand.id,
@@ -384,6 +387,36 @@ RATIONALE_SYSTEM_PROMPT = (
 )
 
 
+def rationale_cache_key(payload: dict) -> str:
+    """Hash of everything that shapes the rationale: model, system prompt, and payload."""
+    material = json.dumps(
+        {"model": RATIONALE_MODEL, "system": RATIONALE_SYSTEM_PROMPT, "payload": payload},
+        sort_keys=True, default=str,
+    )
+    return hashlib.sha256(material.encode()).hexdigest()
+
+
+def cached_rationale(db: Session, payload: dict, synthesis: dict, label: str) -> tuple[str, str]:
+    """
+    Returns a stored AI rationale when nothing about the candidate has changed,
+    otherwise generates one and stores it. Saves an API call per candidate per page
+    load, makes the page faster, and stops the wording shifting on every refresh.
+    """
+    key = rationale_cache_key(payload)
+    hit = db.query(models.RationaleCache).filter_by(cache_key=key).first()
+    if hit:
+        return hit.rationale, "ai"
+
+    text, source = generate_rationale(payload, synthesis, label)
+    if source == "ai":  # only real AI output is worth keeping; templates are rebuilt for free
+        db.add(models.RationaleCache(cache_key=key, model=RATIONALE_MODEL, rationale=text))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()  # another request stored the same rationale first; that's fine
+    return text, source
+
+
 def generate_rationale(payload: dict, synthesis: dict, label: str) -> tuple[str, str]:
     """
     Sends the structured payload to the Anthropic API and returns (rationale, source),
@@ -402,7 +435,6 @@ def generate_rationale(payload: dict, synthesis: dict, label: str) -> tuple[str,
         return fallback, "template"
 
     try:
-        import json
         import anthropic
     except ImportError:
         log.warning("anthropic package is not installed; using the template rationale")

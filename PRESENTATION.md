@@ -81,11 +81,11 @@ Representative results: LLM payloads verified to contain **no raw feedback**; in
 3. **Principle** — decisions in code, LLM only writes prose (blast-radius diagram).
 4. **Feature tour** — history/rationale → re-participation → identity (fraud/email) → interviewer loop → recruiter debrief.
 5. **Safety** — injection filter (with the live demo), deterministic ranking, precision-first matching, graceful degradation.
-6. **Engineering rigor** — 3-layer testing; the DB-error bug found & fixed.
+6. **Engineering rigor** — 3-layer testing, 16 automated tests on the safety rules; the DB-error bug found & fixed.
 7. **Live demo** — run the 4-min script.
-8. **What's next** — role-based authentication (recruiter / interviewer / hiring-manager login) behind the roles that are already enforced in the app; cross-company history; real ATS integration; per-candidate rationale caching.
+8. **What's next** — role-based login (recruiter / interviewer / hiring manager) so the server can enforce the roles the app is already designed around; unguessable per-interview links; cross-company history; real ATS integration.
 
-> **If asked "why no login?"** — "Access is role-based by design: hiring managers can't see the cross-candidate ranking, only recruiters can. Interviewers submit through a unique per-interview link — the link is the credential, like DocuSign or Calendly. Adding authentication behind those roles is the natural next step; the permission boundaries themselves are already enforced."
+> **If asked "why no login?"** — "The roles are designed into the app: hiring managers get their own summary view without the cross-candidate ranking, and only the recruiter view shows the comparison. But without login, the server can't tell *who* is asking. Today the UI hides the ranking, not the API, and interviewer links use the interview's number, so they could be guessed. Before real use, the next step is login behind those roles, plus long random interviewer links, the way DocuSign does it. I kept the prototype focused on the agent's decision rules, which are enforced on the server and tested."
 
 ---
 

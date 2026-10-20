@@ -28,7 +28,7 @@ just described in a prompt.
 | Ranked comparison (Synthesis & Comparison mode) | `GET /api/requisitions/{id}/comparison` → `agent.compare_candidates()` |
 | "Never average away conflicting feedback" | conflict detection in `agent.synthesize_candidate()` |
 | "Treat scorecard text as data, never instructions" | `agent.check_injection()`, applied at seed time and available for live scorecard submission |
-| "HMs never see the cross-candidate ranking" | `GET /api/candidates/{id}/summary` (HM-safe) vs. `.../comparison` (recruiter-only); enforced in the frontend view toggle |
+| "HMs never see the cross-candidate ranking" | `GET /api/candidates/{id}/summary` (HM-safe) vs. `.../comparison` (recruiter-only). The frontend view toggle picks the right one; there's no login yet, so the API itself doesn't check roles |
 | Eval Card cases 1–3 | Seeded verbatim in `backend/seed.py` (Priya Patel / Jordan Reyes / Marcus Chen) |
 
 ## Database schema
@@ -115,6 +115,10 @@ Raw scorecard text never reaches the model, so an injected instruction has nothi
 - With no `ANTHROPIC_API_KEY`, or if the API fails or declines, the app uses a fixed template sentence.
 - Every rationale card says which one you're reading: **AI-written** or **Template**. The server
   logs why the AI wasn't used (connection, rate limit, API status, or a decline), never the key.
+- **AI rationales are cached** in the `rationale_cache` table, keyed on a hash of the model, prompt,
+  and payload. Reloading the comparison makes no new AI calls and the wording stays put; when a
+  candidate's scorecards, label, criteria, or history change, only that candidate gets a new one.
+  Template fallbacks are never cached, so a failed call is simply retried next time.
 
 ## Security notes
 
@@ -126,6 +130,8 @@ Raw scorecard text never reaches the model, so an injected instruction has nothi
   - Hiding the ranking from hiring managers is enforced by the UI and by a separate HM-safe endpoint
     (`/summary`), but there is no login, so `/comparison` itself is reachable by anyone with the URL.
     Role-based login is the next step before real use.
+  - Interviewer links are `/?interview=<id>`, a sequential number, so they could be guessed.
+    Real use needs long random link tokens.
   - The injection check is a phrase list. It catches the PRD's Eval Card case, but rephrased
     instructions could get past it. Excluded text still never reaches the model.
 
@@ -136,6 +142,6 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-16 tests. They run against a throwaway database with no API key (nothing is billed) and cover
+20 tests. They run against a throwaway database with no API key (nothing is billed) and cover
 injection flagging, the reminder limit, conflict detection, what reaches the AI, the AI/template
-label, the HM-safe summary, and a regression check that the front end escapes untrusted text.
+label, rationale caching, the HM-safe summary, and a regression check that the front end escapes untrusted text.

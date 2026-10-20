@@ -69,9 +69,12 @@ IF SOMETHING ASKS / GOES WRONG
   - Rationale looks plain, not AI-written? The API key isn't set on
     Render yet (2-min env-var add). Everything else is fully live; the
     fallback is by design.
-  - App slow to load comparison? It makes one AI call per candidate.
+  - First load of the comparison makes one AI call per candidate; after
+    that, rationales are cached until the candidate's data changes.
   - Refresh the page if a view looks stale.
 
 WHAT'S NEXT (vision)
-  Cross-company history, real ATS integration, cached rationales.
+  Role-based login so the server enforces the roles (today the UI hides
+  the ranking, not the API); unguessable interviewer links;
+  cross-company history; real ATS integration.
 ======================================================================
