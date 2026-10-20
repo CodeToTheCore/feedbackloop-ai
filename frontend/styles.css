@@ -350,3 +350,18 @@ footer{ margin-top: 40px; font-family: var(--font-mono); font-size: 10.5px; colo
 .remind-btn:hover{ border-color: var(--amber); }
 .remind-result{ margin-top: 10px; font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }
 .empty-list{ font-size: 12.5px; color: var(--text-faint); font-style: italic; }
+
+/* Says whether a rationale was written by the AI or came from the fallback template */
+.rationale-source {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.rationale-source.ai { background: rgba(124, 58, 237, 0.18); color: #c4b5fd; }
+.rationale-source.template { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }

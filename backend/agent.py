@@ -15,10 +15,13 @@ below -- the INJECTION_MARKERS check and conflict/ranking logic should
 stay in code regardless, per the PRD's blast-radius section (3c).
 """
 
+import logging
 import os
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from . import models
+
+log = logging.getLogger("feedbackloop.agent")
 
 SLA_HOURS = 24
 
@@ -308,7 +311,7 @@ def compare_candidates(db: Session, requisition: models.Requisition) -> list[dic
         matched_criteria = _matched_criteria(synthesis, requisition.criteria)
         payload = _build_synthesis_payload(cand.name, synthesis, label, signal_score,
                                            matched_criteria, history)
-        rationale = generate_rationale(payload, synthesis, label)
+        rationale, rationale_source = generate_rationale(payload, synthesis, label)
 
         ranked.append({
             "candidate_id": cand.id,
@@ -324,6 +327,8 @@ def compare_candidates(db: Session, requisition: models.Requisition) -> list[dic
             "fraud_flagged": bool(cand.fraud_flagged),
             "fraud_reason": cand.fraud_reason,
             "rationale": rationale,
+            # "ai" or "template", so the UI can say which one the recruiter is reading
+            "rationale_source": rationale_source,
         })
 
     # Conflicted candidates are surfaced, not hidden -- but ranked by signal strength.
@@ -379,21 +384,31 @@ RATIONALE_SYSTEM_PROMPT = (
 )
 
 
-def generate_rationale(payload: dict, synthesis: dict, label: str) -> str:
+def generate_rationale(payload: dict, synthesis: dict, label: str) -> tuple[str, str]:
     """
-    Sends the structured payload to the Anthropic API and returns rationale prose.
+    Sends the structured payload to the Anthropic API and returns (rationale, source),
+    where source is "ai" or "template".
+
     Degrades gracefully to v1's deterministic template on any failure (missing
     key, import error, timeout, API error) so a broken LLM call never blocks the
-    ranking from loading (PRD 3c failure mode #3).
+    ranking from loading (PRD 3c failure mode #3). The source is returned so the
+    UI never presents a template sentence as AI output, and the reason is logged
+    so a silent fallback is visible to whoever runs the server.
     """
+    fallback = _build_rationale(payload["candidate_name"], synthesis, label)
+
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        return _build_rationale(payload["candidate_name"], synthesis, label)
+        return fallback, "template"
 
     try:
         import json
         import anthropic
+    except ImportError:
+        log.warning("anthropic package is not installed; using the template rationale")
+        return fallback, "template"
 
+    try:
         client = anthropic.Anthropic(api_key=api_key, timeout=15.0)
         message = client.messages.create(
             model=RATIONALE_MODEL,
@@ -405,11 +420,24 @@ def generate_rationale(payload: dict, synthesis: dict, label: str) -> str:
                             "synthesis object below.\n\n" + json.dumps(payload, indent=2)),
             }],
         )
-        text = "".join(block.text for block in message.content if block.type == "text").strip()
-        return text or _build_rationale(payload["candidate_name"], synthesis, label)
-    except Exception:
-        # Never let the rationale generator take down the comparison view.
-        return _build_rationale(payload["candidate_name"], synthesis, label)
+    except anthropic.APIConnectionError as error:
+        log.warning("Rationale: could not reach the Anthropic API (%s); using the template", type(error).__name__)
+        return fallback, "template"
+    except anthropic.RateLimitError:
+        log.warning("Rationale: Anthropic rate limit hit; using the template")
+        return fallback, "template"
+    except anthropic.APIStatusError as error:
+        log.warning("Rationale: Anthropic API returned %s; using the template", error.status_code)
+        return fallback, "template"
+    except Exception as error:  # never let the rationale generator take down the comparison view
+        log.warning("Rationale: unexpected %s; using the template", type(error).__name__)
+        return fallback, "template"
+
+    if message.stop_reason == "refusal":
+        log.warning("Rationale: the model declined; using the template")
+        return fallback, "template"
+    text = "".join(block.text for block in message.content if block.type == "text").strip()
+    return (text, "ai") if text else (fallback, "template")
 
 
 def _build_rationale(name: str, synthesis: dict, label: str) -> str:

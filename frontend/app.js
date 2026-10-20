@@ -109,7 +109,7 @@ async function init() {
   CURRENT_REQ_ID = req.id;
 
   document.getElementById("req-picker").innerHTML =
-    `<strong>${req.title}</strong>${req.req_code} &middot; opened ${new Date(req.opened_date).toLocaleDateString()}`;
+    `<strong>${escapeHtml(req.title)}</strong>${escapeHtml(req.req_code)} &middot; opened ${new Date(req.opened_date).toLocaleDateString()}`;
 
   // allSettled: one view failing (e.g. its query errors) still lets the other load.
   await Promise.allSettled([loadSlaMonitor(), loadComparison()]);
@@ -157,8 +157,8 @@ function renderSlaGrid() {
           <div class="ring-label">${fmtHours(row.hours_remaining)}</div>
         </div>
         <div class="candidate-info">
-          <div class="name-row"><span class="name">${row.candidate_name}</span></div>
-          <div class="meta">Panel: ${row.interviewer_name} (${row.interviewer_role}) &middot; scheduled ${fmt(row.scheduled_time)}</div>
+          <div class="name-row"><span class="name">${escapeHtml(row.candidate_name)}</span></div>
+          <div class="meta">Panel: ${escapeHtml(row.interviewer_name)} (${escapeHtml(row.interviewer_role)}) &middot; scheduled ${fmt(row.scheduled_time)}</div>
         </div>
         <div class="status-pill ${row.state}">${STATE_LABEL[row.state] || row.state}</div>
         <div class="action-cell">
@@ -197,7 +197,7 @@ function renderCriteriaStrip() {
   document.getElementById("criteria-strip").innerHTML = `
     <div class="crit"><span class="label">Must-have</span><span class="value">${musts}</span></div>
     <div class="crit"><span class="label">Nice-to-have</span><span class="value">${nices}</span></div>
-    <div class="crit"><span class="label">Req</span><span class="value">${comparisonData.req_code} &middot; ${comparisonData.title}</span></div>
+    <div class="crit"><span class="label">Req</span><span class="value">${escapeHtml(comparisonData.req_code)} &middot; ${escapeHtml(comparisonData.title)}</span></div>
   `;
 }
 
@@ -207,7 +207,7 @@ function renderRankCards() {
     const cardClass = r.rank === 1 ? "rank-1" : (r.conflict ? "conflict" : "");
     const excludedNote = r.excluded.length
       ? `<div class="conflict-note"><span class="icon">i</span><span class="text">
-          ${r.excluded.map(e => `${e.interviewer}'s scorecard excluded: ${e.reason}`).join("<br>")}
+          ${r.excluded.map(e => `${e.interviewer}'s scorecard excluded: ${escapeHtml(e.reason)}`).join("<br>")}
          </span></div>` : "";
     const conflictNote = r.conflict
       ? `<div class="conflict-note"><span class="icon">!</span><span class="text">Conflicting feedback, not averaged &mdash; recruiter decision needed.</span></div>`
@@ -215,28 +215,28 @@ function renderRankCards() {
     const historyNote = (r.history && r.history.length)
       ? `<div class="history-note"><span class="icon">&#8635;</span><span class="text">
           <strong>Re-participated candidate</strong><br>
-          ${r.history.map(h => `Prior: ${h.req_code} (${h.title}) &middot; reached ${h.stage_reached}, ${h.outcome.replace(/_/g, " ")}${h.date ? " &middot; " + h.date : ""}`).join("<br>")}
+          ${r.history.map(h => `Prior: ${escapeHtml(h.req_code)} (${escapeHtml(h.title)}) &middot; reached ${escapeHtml(h.stage_reached)}, ${escapeHtml(h.outcome.replace(/_/g, " "))}${h.date ? " &middot; " + h.date : ""}`).join("<br>")}
          </span></div>` : "";
 
     // Case 2b: same person, different email on file -> verify/switch prompt.
     const emailUpdateNote = (r.email_update && !r.fraud_flagged)
       ? `<div class="switch-note"><span class="icon">&#9998;</span><span class="text">
           <strong>Different email on file</strong><br>
-          Same person previously used ${r.email_update.records.map(x => `${x.email} (${x.req_code})`).join(", ")}.
-          Current: ${r.email_update.current_email}.
+          Same person previously used ${r.email_update.records.map(x => `${escapeHtml(x.email)} (${escapeHtml(x.req_code)})`).join(", ")}.
+          Current: ${escapeHtml(r.email_update.current_email)}.
           <button class="note-action" data-action="switch-email" data-candidate-id="${r.candidate_id}">Verify &amp; switch</button>
          </span></div>` : "";
 
     // Case 2a: same email on a different identity -> possible fraud.
     const fraudNote = r.fraud_flagged
       ? `<div class="fraud-note flagged"><span class="icon">&#9873;</span><span class="text">
-          <strong>Flagged as fraudulent</strong><br>${r.fraud_reason || ""}
+          <strong>Flagged as fraudulent</strong><br>${escapeHtml(r.fraud_reason || "")}
          </span></div>`
       : (r.email_conflict
         ? `<div class="fraud-note"><span class="icon">&#9888;</span><span class="text">
             <strong>Possible fraud &mdash; shared email</strong><br>
-            ${r.email_conflict.conflicting_email} is also on file for a different identity:
-            ${r.email_conflict.records.map(x => `${x.name} (${x.req_code})`).join(", ")}. No prior history attached.
+            ${escapeHtml(r.email_conflict.conflicting_email)} is also on file for a different identity:
+            ${r.email_conflict.records.map(x => `${escapeHtml(x.name)} (${escapeHtml(x.req_code)})`).join(", ")}. No prior history attached.
             <button class="note-action danger" data-action="flag-fraud" data-candidate-id="${r.candidate_id}">Mark as fraudulent</button>
            </span></div>` : "");
     return `
@@ -244,13 +244,15 @@ function renderRankCards() {
         <div class="rank-card-head">
           <div style="display:flex; gap:14px;">
             <div class="rank-badge ${r.rank === 1 ? 'top' : ''}">0${r.rank}</div>
-            <div><div class="rank-name">${r.candidate_name}</div>
+            <div><div class="rank-name">${escapeHtml(r.candidate_name)}</div>
               <div class="rank-role">${r.num_scorecards_in} scorecard(s) in ${r.excluded.length ? '&middot; ' + r.excluded.length + ' excluded' : ''}</div></div>
           </div>
-          <div class="rank-signal"><div class="score" style="color:${labelColor(r.label)};">${r.label}</div>
+          <div class="rank-signal"><div class="score" style="color:${labelColor(r.label)};">${escapeHtml(r.label)}</div>
             <div class="score-label">signal score ${r.signal_score}</div></div>
         </div>
-        <div class="rationale">${r.rationale}</div>
+        <div class="rationale">${escapeHtml(r.rationale)}
+          <span class="rationale-source ${r.rationale_source === "ai" ? "ai" : "template"}"
+            title="${r.rationale_source === "ai" ? "Written by Claude from the pre-checked summary" : "The AI was unavailable, so this sentence comes from a fixed template"}">${r.rationale_source === "ai" ? "AI-written" : "Template"}</span></div>
         ${conflictNote}${historyNote}${emailUpdateNote}${fraudNote}${excludedNote}
       </div>`;
   }).join("");
@@ -280,10 +282,10 @@ function findRanked(candidateId) {
 
 function confirmFlagFraud(candidateId) {
   const r = findRanked(candidateId);
-  const who = r.email_conflict ? r.email_conflict.records.map(x => `${x.name} (${x.req_code})`).join(", ") : "another identity";
+  const who = r.email_conflict ? r.email_conflict.records.map(x => `${escapeHtml(x.name)} (${escapeHtml(x.req_code)})`).join(", ") : "another identity";
   confirmModal(
     "Mark as fraudulent?",
-    `${r.candidate_name}'s email (${r.email_conflict ? r.email_conflict.conflicting_email : ""}) is shared with ${who}. ` +
+    `${escapeHtml(r.candidate_name)}'s email (${r.email_conflict ? escapeHtml(r.email_conflict.conflicting_email) : ""}) is shared with ${who}. ` +
       `Marking this record fraudulent flags it for review. This is a recruiter decision and can be seen by others.`,
     "Mark as fraudulent",
     async () => {
@@ -302,7 +304,7 @@ function confirmSwitchEmail(candidateId) {
   const stale = r.email_update.records;
   confirmModal(
     "Verify & switch email?",
-    `This is the same person across requisitions, but ${stale.map(x => `${x.email} (${x.req_code})`).join(", ")} ` +
+    `This is the same person across requisitions, but ${stale.map(x => `${escapeHtml(x.email)} (${escapeHtml(x.req_code)})`).join(", ")} ` +
       `differs from the current ${target}. Confirm it's the same person to reconcile the older record(s) to ${target}.`,
     "Switch to current email",
     async () => {
@@ -322,7 +324,7 @@ function confirmModal(title, message, confirmLabel, onConfirm) {
   const body = document.getElementById("modal-body");
   body.innerHTML = `
     <div class="modal-section">
-      <p class="confirm-message">${message}</p>
+      <p class="confirm-message">${escapeHtml(message)}</p>
       <div class="confirm-actions">
         <button id="confirm-cancel">Cancel</button>
         <button id="confirm-ok" class="danger">${confirmLabel}</button>
@@ -356,7 +358,7 @@ function labelColor(label) {
 function renderHmPicker() {
   const picker = document.getElementById("hm-candidate-picker");
   picker.innerHTML = comparisonData.ranking.map(r =>
-    `<button data-id="${r.candidate_id}">${r.candidate_name}</button>`
+    `<button data-id="${r.candidate_id}">${escapeHtml(r.candidate_name)}</button>`
   ).join("");
   picker.querySelectorAll("button").forEach(btn =>
     btn.addEventListener("click", () => { hmSelectedCandidateId = btn.dataset.id; render(); })
@@ -378,8 +380,8 @@ async function renderHmSummary() {
     : `<div class="empty-list">No usable scorecards yet.</div>`;
   document.getElementById("hm-summary").innerHTML = `
     <div class="hm-single-card">
-      <h2>${summary.candidate_name}</h2>
-      <div class="sub">${comparisonData.req_code} &middot; ${comparisonData.title} &middot; ${summary.scores.length} scorecard(s) usable</div>
+      <h2>${escapeHtml(summary.candidate_name)}</h2>
+      <div class="sub">${escapeHtml(comparisonData.req_code)} &middot; ${escapeHtml(comparisonData.title)} &middot; ${summary.scores.length} scorecard(s) usable</div>
       <div class="hm-scores">${scoresHtml}</div>
       ${summary.conflict ? '<div class="conflict-note"><span class="icon">!</span><span class="text">Panel feedback conflicts on this candidate.</span></div>' : ''}
       <div class="hm-next"><b>Suggested next step:</b> ${summary.next_step}</div>
@@ -399,7 +401,7 @@ function closeModal() {
 
 async function openInterviewModal(interviewId) {
   const data = await api(`/api/interviews/${interviewId}/full`);
-  openModal(`Interview #${data.interview.id} — ${data.interview.candidate_name}`);
+  openModal(`Interview #${data.interview.id} — ${escapeHtml(data.interview.candidate_name)}`);
   const iv = data.interview, sc = data.scorecard;
 
   const body = document.getElementById("modal-body");
@@ -409,9 +411,9 @@ async function openInterviewModal(interviewId) {
       <div class="kv-grid">
         <div class="k">id</div><div class="v mono">${iv.id}</div>
         <div class="k">candidate_id</div><div class="v mono">${iv.candidate_id}</div>
-        <div class="k">interviewer_name</div><div class="v">${iv.interviewer_name}</div>
-        <div class="k">interviewer_role</div><div class="v">${iv.interviewer_role}</div>
-        <div class="k">panel_stage</div><div class="v">${iv.panel_stage}</div>
+        <div class="k">interviewer_name</div><div class="v">${escapeHtml(iv.interviewer_name)}</div>
+        <div class="k">interviewer_role</div><div class="v">${escapeHtml(iv.interviewer_role)}</div>
+        <div class="k">panel_stage</div><div class="v">${escapeHtml(iv.panel_stage)}</div>
         <div class="k">scheduled_time</div><div class="v mono">${iv.scheduled_time}</div>
         <div class="k">feedback_due</div><div class="v mono">${iv.feedback_due}</div>
       </div>
@@ -432,25 +434,25 @@ async function openInterviewModal(interviewId) {
           <div class="k">id</div><div class="v mono">${sc.id}</div>
           <div class="k">status</div><div class="v mono">${sc.status}</div>
           <div class="k">score</div><div class="v">${sc.score ?? '—'}</div>
-          <div class="k">written_feedback</div><div class="v">${sc.written_feedback ?? '—'}</div>
+          <div class="k">written_feedback</div><div class="v">${escapeHtml(sc.written_feedback ?? '—')}</div>
           <div class="k">submitted_at</div><div class="v mono">${sc.submitted_at ?? '—'}</div>
           <div class="k">flagged_injection</div><div class="v mono">${sc.flagged_injection}</div>
           <div class="k">excluded_from_synthesis</div><div class="v mono">${sc.excluded_from_synthesis}</div>
-          <div class="k">flag_reason</div><div class="v">${sc.flag_reason ?? '—'}</div>
+          <div class="k">flag_reason</div><div class="v">${escapeHtml(sc.flag_reason ?? '—')}</div>
         </div>` : `<div class="empty-list">No scorecard row yet — pending.</div>`}
     </div>
 
     <div class="modal-section">
       <span class="db-table-label">table: reminders</span>
       ${data.reminders.length ? `<div class="kv-grid">${data.reminders.map(r =>
-        `<div class="k">#${r.id}</div><div class="v mono">${r.sent_at} &middot; ${r.channel} &middot; ${r.status}</div>`
+        `<div class="k">#${r.id}</div><div class="v mono">${r.sent_at} &middot; ${escapeHtml(r.channel)} &middot; ${r.status}</div>`
       ).join("")}</div>` : `<div class="empty-list">No reminders sent yet.</div>`}
     </div>
 
     <div class="modal-section">
       <span class="db-table-label">table: escalations</span>
       ${data.escalations.length ? `<div class="kv-grid">${data.escalations.map(e =>
-        `<div class="k">#${e.id}</div><div class="v">${e.reason} <span class="mono">(${e.created_at})</span></div>`
+        `<div class="k">#${e.id}</div><div class="v">${escapeHtml(e.reason)} <span class="mono">(${e.created_at})</span></div>`
       ).join("")}</div>` : `<div class="empty-list">Not escalated.</div>`}
     </div>
 
@@ -467,14 +469,14 @@ async function openInterviewModal(interviewId) {
     const link = result.scorecard_url
       ? ` &middot; <a href="${result.scorecard_url}" target="_blank" rel="noopener">open interviewer scorecard &#8599;</a>` : "";
     document.getElementById("remind-result").innerHTML =
-      `action: ${result.action}${result.reason ? " — " + result.reason : ""}${link}`;
+      `action: ${result.action}${result.reason ? " — " + escapeHtml(result.reason) : ""}${link}`;
     await loadSlaMonitor(); // refresh underlying rows so the rate limit is visibly enforced
   });
 }
 
 async function openCandidateModal(candidateId) {
   const data = await api(`/api/candidates/${candidateId}/full`);
-  openModal(`Candidate #${data.candidate.id} — ${data.candidate.name}`);
+  openModal(`Candidate #${data.candidate.id} — ${escapeHtml(data.candidate.name)}`);
 
   const body = document.getElementById("modal-body");
   body.innerHTML = `
@@ -483,8 +485,8 @@ async function openCandidateModal(candidateId) {
       <div class="kv-grid">
         <div class="k">id</div><div class="v mono">${data.candidate.id}</div>
         <div class="k">req_id</div><div class="v mono">${data.candidate.req_id}</div>
-        <div class="k">name</div><div class="v">${data.candidate.name}</div>
-        <div class="k">stage</div><div class="v">${data.candidate.stage}</div>
+        <div class="k">name</div><div class="v">${escapeHtml(data.candidate.name)}</div>
+        <div class="k">stage</div><div class="v">${escapeHtml(data.candidate.stage)}</div>
       </div>
     </div>
 
@@ -493,7 +495,7 @@ async function openCandidateModal(candidateId) {
       <div class="kv-grid">
         <div class="k">conflict</div><div class="v mono">${data.synthesis.conflict}</div>
         <div class="k">next_step</div><div class="v">${data.synthesis.next_step}</div>
-        <div class="k">excluded</div><div class="v">${data.synthesis.excluded.length ? data.synthesis.excluded.map(e => e.reason).join("; ") : "none"}</div>
+        <div class="k">excluded</div><div class="v">${data.synthesis.excluded.length ? escapeHtml(data.synthesis.excluded.map(e => e.reason).join("; ")) : "none"}</div>
       </div>
     </div>
 
@@ -503,7 +505,7 @@ async function openCandidateModal(candidateId) {
         <div style="border-top:1px solid var(--border-soft); padding-top:10px; margin-top:10px;">
           <div class="kv-grid">
             <div class="k">interview_id</div><div class="v mono">${iv.id}</div>
-            <div class="k">interviewer</div><div class="v">${iv.interviewer_name} (${iv.interviewer_role})</div>
+            <div class="k">interviewer</div><div class="v">${escapeHtml(iv.interviewer_name)} (${escapeHtml(iv.interviewer_role)})</div>
             <div class="k">scorecard.status</div><div class="v mono">${iv.scorecard ? iv.scorecard.status : '—'}</div>
             <div class="k">scorecard.score</div><div class="v">${iv.scorecard ? (iv.scorecard.score ?? '—') : '—'}</div>
             <div class="k">flagged_injection</div><div class="v mono">${iv.scorecard ? iv.scorecard.flagged_injection : '—'}</div>
@@ -555,9 +557,9 @@ function maybeShowReparticipationAlert() {
       </p>
       ${matches.map(m => `
         <div class="reparticipation-item">
-          <div class="reparticipation-name">${m.candidate_name}</div>
+          <div class="reparticipation-name">${escapeHtml(m.candidate_name)}</div>
           ${m.history.map(h => `<div class="reparticipation-hist">
-              ${h.req_code} &middot; ${h.title} &middot; reached ${h.stage_reached}, ${h.outcome.replace(/_/g, " ")}${h.date ? " &middot; " + h.date : ""}
+              ${escapeHtml(h.req_code)} &middot; ${escapeHtml(h.title)} &middot; reached ${escapeHtml(h.stage_reached)}, ${escapeHtml(h.outcome.replace(/_/g, " "))}${h.date ? " &middot; " + h.date : ""}
             </div>`).join("")}
           <button class="reparticipation-view" data-candidate-id="${m.candidate_id}">View candidate record</button>
         </div>`).join("")}
@@ -616,9 +618,9 @@ function renderInterviewerCard(interviewId, data, editing) {
   const critHtml = `
     <div class="iv-criteria">
       <div class="iv-crit-group"><span class="iv-crit-label">Must-have</span>
-        <ul>${musts.map(c => `<li>${c.text}</li>`).join("")}</ul></div>
+        <ul>${musts.map(c => `<li>${escapeHtml(c.text)}</li>`).join("")}</ul></div>
       ${nices.length ? `<div class="iv-crit-group"><span class="iv-crit-label">Nice-to-have</span>
-        <ul>${nices.map(c => `<li>${c.text}</li>`).join("")}</ul></div>` : ""}
+        <ul>${nices.map(c => `<li>${escapeHtml(c.text)}</li>`).join("")}</ul></div>` : ""}
     </div>`;
 
   const bodyHtml = showForm
@@ -647,9 +649,9 @@ function renderInterviewerCard(interviewId, data, editing) {
       <div class="iv-card">
         <div class="iv-brand"><div class="brand-mark">FL</div>
           <div><div class="iv-brand-title">FeedbackLoop AI</div><div class="iv-brand-sub">Interview scorecard</div></div></div>
-        <h1 class="iv-candidate">${data.candidate_name}</h1>
-        <div class="iv-sub">${data.req_code} &middot; ${data.title} &middot; ${data.interview.panel_stage} panel</div>
-        <div class="iv-sub">You: ${data.interview.interviewer_name} (${data.interview.interviewer_role}) &middot; feedback due ${new Date(data.interview.feedback_due).toLocaleString()}</div>
+        <h1 class="iv-candidate">${escapeHtml(data.candidate_name)}</h1>
+        <div class="iv-sub">${escapeHtml(data.req_code)} &middot; ${escapeHtml(data.title)} &middot; ${escapeHtml(data.interview.panel_stage)} panel</div>
+        <div class="iv-sub">You: ${escapeHtml(data.interview.interviewer_name)} (${escapeHtml(data.interview.interviewer_role)}) &middot; feedback due ${new Date(data.interview.feedback_due).toLocaleString()}</div>
         <div class="iv-section-label">Assess against the intake criteria</div>
         ${critHtml}
         <div class="iv-section-label">${showForm ? "Add your notes" : "Your submitted notes"}</div>

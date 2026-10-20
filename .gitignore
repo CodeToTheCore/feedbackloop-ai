@@ -16,3 +16,6 @@ venv/
 .vscode/*
 !.vscode/settings.json
 .DS_Store
+
+# Test runs
+.pytest_cache/

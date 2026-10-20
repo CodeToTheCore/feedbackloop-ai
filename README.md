@@ -104,17 +104,38 @@ Then open:
 2. **Candidate Comparison tab** — click Jordan Reyes to see the conflicting-feedback case; click Marcus Chen to see the injected-instruction scorecard excluded from ranking.
 3. **Hiring manager view toggle** — switch to it while on the Comparison tab. The ranking is replaced with a locked panel and a single-candidate picker — this is the access-control rule in PRD section 3c, made clickable instead of just stated.
 
-## Extending toward a real agent
+## How the AI is used (and kept on a short leash)
 
-Everything above is deterministic Python — it's the guardrail layer an LLM
-agent's tool calls should be checked against. To wire in an actual LLM
-(e.g., Claude via the Anthropic API) for the *prose* of a rationale:
+Every decision is deterministic Python: SLA status, the one-reminder-then-escalate limit,
+conflict detection, injection exclusion, and the ranking itself. Claude (`claude-sonnet-5`,
+set with `ANTHROPIC_MODEL`) writes **only the one-to-two-sentence rationale prose**, and it
+only ever sees a pre-computed summary: labels, score counts, and matched intake criteria.
+Raw scorecard text never reaches the model, so an injected instruction has nothing to ride along in.
 
-- Keep `agent.check_injection()`, the rate limit in `attempt_reminder()`,
-  and the conflict-detection logic in Python — per the PRD's blast-radius
-  section, these are the safety-critical parts and should not depend on a
-  model's compliance.
-- Swap the string-building in `agent._build_rationale()` for a call to the
-  Anthropic API, passing in the already-filtered, already-labeled data —
-  never the raw scorecard text — so the model only writes the summary, not
-  the decision.
+- With no `ANTHROPIC_API_KEY`, or if the API fails or declines, the app uses a fixed template sentence.
+- Every rationale card says which one you're reading: **AI-written** or **Template**. The server
+  logs why the AI wasn't used (connection, rate limit, API status, or a decline), never the key.
+
+## Security notes
+
+- **Untrusted text is escaped.** Scorecard notes, candidate names, emails, and AI rationales are
+  inserted into the page with `escapeHtml()`. (Fixed Oct 2026: the record inspector used to render
+  scorecard notes as raw HTML, so a scorecard containing `<img onerror=…>` would run code in the
+  recruiter's browser.)
+- **Known prototype limits:**
+  - Hiding the ranking from hiring managers is enforced by the UI and by a separate HM-safe endpoint
+    (`/summary`), but there is no login, so `/comparison` itself is reachable by anyone with the URL.
+    Role-based login is the next step before real use.
+  - The injection check is a phrase list. It catches the PRD's Eval Card case, but rephrased
+    instructions could get past it. Excluded text still never reaches the model.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+16 tests. They run against a throwaway database with no API key (nothing is billed) and cover
+injection flagging, the reminder limit, conflict detection, what reaches the AI, the AI/template
+label, the HM-safe summary, and a regression check that the front end escapes untrusted text.
