@@ -1,3 +1,5 @@
+![feedbackloop-ai banner](docs/banner.png)
+
 # FeedbackLoop AI — Prototype
 
 A working, database-backed prototype of the agent described in
